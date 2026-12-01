@@ -1,7 +1,35 @@
+import { stat } from "node:fs/promises";
 import { loadTokens } from "./auth.js";
+import { sumeriaConfig } from "./config.js";
+import { sendTelegram } from "../notify.js";
 import type { SumeriaAccount, SumeriaTransaction } from "./types.js";
 
 const BASE = "https://api.lydia-app.com";
+
+// A token captured this recently that still gets a 401 is a real problem. An older one is just the
+// ~3h expiry: Sure's scheduled syncs hit it all day, so those must stay silent.
+export const FRESH_TOKEN_MS = 20 * 60_000;
+
+// Alert once per token file (by mtime): one Sure sync makes several calls.
+let alertedMtimeMs = 0;
+
+export function shouldAlertRejected(tokenMtimeMs: number, nowMs: number, alertedMs: number): boolean {
+  return nowMs - tokenMtimeMs < FRESH_TOKEN_MS && tokenMtimeMs !== alertedMs;
+}
+
+async function alertIfFreshTokenRejected(): Promise<void> {
+  try {
+    const { mtimeMs } = await stat(sumeriaConfig.tokenFile);
+    if (!shouldAlertRejected(mtimeMs, Date.now(), alertedMtimeMs)) return;
+    alertedMtimeMs = mtimeMs;
+    await sendTelegram(
+      "⚠️ <b>for-sure / Sumeria</b>: freshly captured tokens rejected (401)\n" +
+      "The sync after the token refresh failed. Enable RPi5 exit node on iPhone and open the Sumeria app again.",
+    );
+  } catch {
+    // An alert must never mask the 401 below.
+  }
+}
 
 async function sumeriaFetch(path: string, init?: RequestInit): Promise<unknown> {
   const t = await loadTokens();
@@ -25,8 +53,7 @@ async function sumeriaFetch(path: string, init?: RequestInit): Promise<unknown> 
     // TODO(sumeria-mitm): tokens are static session headers captured via mitmproxy (no OAuth
     // refresh). Renew by opening the Sumeria app with iPhone proxy → RPi5:8889 — the
     // for-sure-mitm service will auto-write fresh tokens to sumeria-tokens.json.
-    // No Telegram alert: tokens last ~3h, so an expired one is the normal state between captures,
-    // and Sure's scheduled sync makes several calls per run (one alert each).
+    await alertIfFreshTokenRejected();
     throw new Error(
       "Sumeria 401: tokens expired — enable RPi5 exit node on iPhone and open Sumeria app",
     );

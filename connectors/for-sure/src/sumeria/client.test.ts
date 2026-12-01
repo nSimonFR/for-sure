@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { collectHistoryPages, PAGE_SIZE } from "./client.js";
+import { collectHistoryPages, FRESH_TOKEN_MS, PAGE_SIZE, shouldAlertRejected } from "./client.js";
 import type { SumeriaTransaction } from "./types.js";
 
 const tx = (id: string) => ({ id }) as SumeriaTransaction;
@@ -88,4 +88,19 @@ test("a response without `total` still terminates", async () => {
   };
   const got = await collectHistoryPages(fetchPage, 2, 10);
   assert.deepEqual(got.map((t) => t.id), ["a", "b", "c"]);
+});
+
+// Scheduled Sure syncs hit the ~3h expiry all day: only a token captured moments ago and still
+// rejected deserves a message, and only one per token (a sync makes several calls).
+test("a 401 on an old token does not alert", () => {
+  const now = 10_000_000;
+  assert.equal(shouldAlertRejected(now - FRESH_TOKEN_MS - 1, now, 0), false);
+});
+
+test("a 401 on a freshly captured token alerts once", () => {
+  const now = 10_000_000;
+  const mtime = now - 60_000;
+  assert.equal(shouldAlertRejected(mtime, now, 0), true);
+  assert.equal(shouldAlertRejected(mtime, now + 1000, mtime), false);
+  assert.equal(shouldAlertRejected(mtime + 5000, now + 6000, mtime), true);
 });
