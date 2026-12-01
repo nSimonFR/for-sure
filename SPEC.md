@@ -275,9 +275,11 @@ service). JSON shape:
 **Refresh semantics.** **There is none.** Tokens expire (~3h in practice)
 and are refreshed externally. On a 401 from the upstream API the service
 must:
-1. Surface the failure as `500` to the caller. No Telegram alert: tokens last
-   ~3h, so an expired token is the normal state between captures, and one
-   Sure sync makes several calls (one alert each).
+1. Surface the failure as `500` to the caller.
+2. Send a Telegram alert only if the token file was written less than 20 minutes
+   ago (a fresh capture, i.e. the sync that follows a token refresh still
+   fails), and only once per token file. An older token is just the ~3h expiry
+   that scheduled Sure syncs hit all day: no alert.
 
 If the token file is missing entirely, an analogous Telegram alert fires
 before the read failure propagates.
@@ -375,7 +377,7 @@ rounded to the nearest 1 000 €. Cached 24 h in memory.
 | --------------- | ----------------------------------- | ------------------------------------------- | ---------------------------------------------- |
 | Swile           | `https://neobank-api.swile.co/api`  | OAuth 2.0 password grant (+ optional OTP)   | 401 → refresh+retry once, else `500`           |
 | Swile OAuth     | `https://directory.swile.co/oauth`  | password / refresh_token grants             | Refresh failure → `500`                        |
-| Sumeria (Lydia) | `https://api.lydia-app.com`         | Static session headers (no refresh)         | 401 → `500`                                    |
+| Sumeria (Lydia) | `https://api.lydia-app.com`         | Static session headers (no refresh)         | 401 → `500` (+ alert if token < 20 min old)    |
 | Telegram Bot    | `https://api.telegram.org`          | Bot token + chat id                         | Alert path is no-op if either config is unset  |
 | `sumeria-mitm`  | (file producer, no network call)    | Writes Sumeria token file out-of-band       | Missing file → Telegram alert + `500`          |
 
@@ -474,7 +476,8 @@ files as systemd credentials — they are referenced by absolute path.
 
 - **Missing token file** → Telegram alert ("token file missing") before the
   underlying file-not-found surfaces as `500`.
-- **401 from upstream** → request becomes `500`, no alert. The service does not
+- **401 from upstream** → request becomes `500`. Telegram alert only for a token
+  file younger than 20 minutes, once per file (see §5). The service does not
   attempt to refresh; the user must re-run the iOS app through the RPi5 exit node so the external
   `sumeria-mitm` service rewrites the token file.
 - **Other non-2xx** from upstream → `500`.
