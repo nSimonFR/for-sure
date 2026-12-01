@@ -1,5 +1,4 @@
 import { loadTokens } from "./auth.js";
-import { sendTelegram } from "../notify.js";
 import type { SumeriaAccount, SumeriaTransaction } from "./types.js";
 
 const BASE = "https://api.lydia-app.com";
@@ -26,10 +25,8 @@ async function sumeriaFetch(path: string, init?: RequestInit): Promise<unknown> 
     // TODO(sumeria-mitm): tokens are static session headers captured via mitmproxy (no OAuth
     // refresh). Renew by opening the Sumeria app with iPhone proxy → RPi5:8889 — the
     // for-sure-mitm service will auto-write fresh tokens to sumeria-tokens.json.
-    await sendTelegram(
-      "⚠️ <b>for-sure / Sumeria</b>: tokens expired (401)\n" +
-      "Enable RPi5 exit node on iPhone and open the Sumeria app to auto-refresh.",
-    );
+    // No Telegram alert: tokens last ~3h, so an expired one is the normal state between captures,
+    // and Sure's scheduled sync makes several calls per run (one alert each).
     throw new Error(
       "Sumeria 401: tokens expired — enable RPi5 exit node on iPhone and open Sumeria app",
     );
