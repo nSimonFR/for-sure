@@ -7,7 +7,7 @@ buildNpmPackage rec {
   src = ../..;                         # monorepo root (has package-lock.json)
   npmWorkspace = "connectors/for-sure";
 
-  npmDepsHash = "sha256-Nb0Xp/JdMk8Ec9PsbLBBIiUyZMmlILHMVHVykHHQ0aw=";
+  npmDepsHash = "sha256-LU7K4uJSApX1Rv1vwhHbRqcqN3ys2I9vkGxGNRatwkI=";
 
   dontNpmInstall = true;
   nativeBuildInputs = [ makeWrapper ];
